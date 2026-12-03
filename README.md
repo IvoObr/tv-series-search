@@ -1,18 +1,6 @@
 # TV Series Search
 
-Search [TVMaze](https://www.tvmaze.com/api) by name and see details for a show. React, TypeScript
-and Vite, no backend. Results arrive as you type, and each series gets its own URL you can share.
-
-## Screenshots
-
-![Search view, wide](docs/screenshots/search-wide.png)
-
-![Detail view, wide](docs/screenshots/detail-wide.png)
-
-On a narrow viewport the grid collapses to one column and the poster stacks above the facts.
-
-![Search view, narrow](docs/screenshots/search-narrow.png)
-![Detail view, narrow](docs/screenshots/detail-narrow.png)
+Search [TVMaze](https://www.tvmaze.com/api) by name, open a show, share the URL. React, TypeScript, Vite, no backend.
 
 ## Running it
 
@@ -21,65 +9,52 @@ npm install
 npm run dev
 ```
 
-Then open the URL Vite prints, which is <http://localhost:5173> unless that port is taken. You'll
-need Node 22.14 or newer, pinned in `.nvmrc`.
+Vite prints the URL, usually <http://localhost:5173>. Needs Node 22.14 or newer, pinned in `.nvmrc`.
 
-There's no API key to get and no proxy to run. The TVMaze endpoints used here are public and send
-`access-control-allow-origin: *`, so the browser calls them directly.
+No API key and no proxy to run. The endpoints used here are public and send `access-control-allow-origin: *`, so the browser calls them directly.
 
-## Scripts
+The scripts worth knowing are `npm test`, `npm run build` and `npm run lint`. The rest are in `package.json`.
 
-| Script               | What it does                          |
-| -------------------- | ------------------------------------- |
-| `npm run dev`        | Start the development server          |
-| `npm run build`      | Typecheck and build for production    |
-| `npm run preview`    | Serve the production build locally    |
-| `npm test`           | Run the test suite once               |
-| `npm run test:watch` | Run the test suite in watch mode      |
-| `npm run typecheck`  | Typecheck without emitting            |
-| `npm run lint`       | Lint, and check formatting            |
-| `npm run format`     | Rewrite files to the formatting rules |
+## Screenshots
 
-CI runs typecheck, lint and test on every push.
+![Search view, wide](docs/screenshots/search-wide.png)
 
-## Where things are
+![Detail view, wide](docs/screenshots/detail-wide.png)
 
-Two views. `src/views/SearchView.tsx` is the search at `/`, and the query lives in the URL as `?q=`,
-which makes a search shareable. Typing writes that parameter once per editing session and replaces
-it after, so half-typed words stay out of the back button. `src/views/DetailView.tsx` sits at
-`/shows/:showId` and fetches its own show. The identifier in the path is all it needs.
+Narrow viewport: the grid collapses to one column and the poster stacks above the facts.
 
-Waiting and failing are handled in one place, `<QueryState>` in `src/components/QueryState.tsx`.
-Under that, `src/api/request.ts` and `src/api/retryPolicy.ts` do the fetching, the timeout budget
-and the retry rules, with TanStack Query above them for caching. One error boundary sits on the
-route table in `src/routes.tsx`.
+![Search view, narrow](docs/screenshots/search-narrow.png)
+![Detail view, narrow](docs/screenshots/detail-narrow.png)
 
-Nothing shows for the first 400ms, then a skeleton, and at 3s a line saying the connection seems
-slow. At 10s the request is abandoned and replaced by an error with a Retry button. That 10s is a
-budget for the whole operation rather than a timeout per attempt, so three attempts cannot run past
-it. And a 404 isn't retried.
+## Code
 
-What the API really returns, nulls included, is in [`docs/tvmaze-notes.md`](docs/tvmaze-notes.md).
+`src/views/SearchView.tsx` is `/` and `src/views/DetailView.tsx` is `/shows/:showId`. The search term lives in `?q=` so a search can be shared. Typing is debounced 300ms, and the first write pushes a history entry while every write after it replaces, so back never lands on a half-typed query.
+
+Loading and errors both go through `<QueryState>`. Under that, `src/api/` does the fetching, the timeout budget and the retry rules, with TanStack Query caching above it.
+
+Timings: nothing for 400ms, then a skeleton, then at 3s a line saying the connection looks slow. At 10s the request is dropped and you get a Retry button. The 10s covers the whole operation rather than each attempt, which is why an error can never arrive later than that. It also means you don't reliably get all three attempts: a retry the remaining budget can't pay for is skipped instead. 404s aren't retried at all.
+
+Two things that will bite you:
+
+- Don't add request headers. TVMaze answers OPTIONS with a 405 and no CORS headers, so anything that triggers a preflight fails in the browser outright. `src/api/request.ts` sets no headers on purpose, and that's easy to undo without noticing.
+- The nulls are worse than you'd guess from the docs. `docs/tvmaze-notes.md` has what the API actually returns.
 
 ## Tests
 
-91 tests across 8 files, run by Vitest in jsdom with Testing Library and MSW. Most of them mount the
-whole application at a route, let MSW answer the HTTP, and assert on what a user can see. The retry
-policy and the HTML summary reducer are pure functions, so those get called directly.
+Vitest in jsdom, with Testing Library and MSW. Most tests mount the whole app at a route, let MSW answer the HTTP and assert on what a user can see. The retry policy and the HTML summary reducer are pure functions, so those get called directly.
 
-No test touches the network.
+## Time spent
+
+About twelve hours against the brief's suggested five. The overrun went two places: the nullability work, which is the substance of this API rather than an edge case, and the error and slow-connection contract, which took real effort to test properly on a fake clock. Doing it in five would have meant cutting the second half of the test suite.
+
+The responsive behaviour is the one part I can't claim is tested. jsdom has no layout engine, so it rests on the screenshots above and on me dragging a window around.
 
 ## What I'd add next
 
-- Cast, crew, episodes and seasons, all through `?embed=`. An episode list is the next screen.
-- Search past ten results. `/search/shows` caps at ten, so going further means `/shows?page=`.
-- A Playwright run in a real browser, for the breakpoints jsdom can't see and I checked by eye.
-- `srcset`. Narrow viewports download the same poster wide ones do, and TVMaze offers two sizes.
-- Something that announces arriving results. The waiting and error states are live regions already.
-- Dark mode, and a less plain palette.
+Episodes and seasons through `?embed=`, which is the obvious next screen. Then pagination, because `/search/shows` caps at ten results. `srcset`, since a phone currently downloads the same poster a desktop does and TVMaze offers two sizes. Playwright, for the breakpoints jsdom can't see.
+
+Dark mode at some point.
 
 ## Attribution
 
-Show data and images come from the [TVMaze API](https://www.tvmaze.com/api), used under
-[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) as its terms require. Every detail
-view links back to that show on TVMaze and names the licence, and the API is called with `fetch`.
+Show data and images come from the [TVMaze API](https://www.tvmaze.com/api), used under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Every detail view links back to the show's own TVMaze page and names the licence.
